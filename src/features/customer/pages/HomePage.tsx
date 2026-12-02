@@ -9,6 +9,7 @@ import {
   Egg,
   Wheat,
   Flame,
+  Cookie,
   ChevronDown,
   MapPin,
   ShoppingBag,
@@ -38,6 +39,7 @@ const lucideIcons: Record<string, ElementType> = {
   Wheat,
   Egg,
   Flame,
+  Cookie,
 }
 
 /** Rotating tints sampled from the logo palette. */
