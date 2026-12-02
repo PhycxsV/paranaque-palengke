@@ -530,7 +530,7 @@ export default function CheckoutPage() {
                 <span className="font-semibold">{formatPeso(subtotal)}</span>
               </div>
               <div className="flex justify-between text-sm text-ink/80">
-                <span>Delivery (Keri, separate)</span>
+                <span>Delivery (cash on delivery)</span>
                 <span className="font-semibold">
                   {quoteLoading
                     ? '…'
@@ -609,10 +609,10 @@ export default function CheckoutPage() {
               </Button>
             </div>
           </div>
-          <Notice tone="info" title="QRPH only — one code per vendor">
-            Pay each vendor separately after placing the order. All vendor orders
-            share one booking group for Keri. Confirmation and delivery wait until
-            the whole group is ready.
+          <Notice tone="info" title="QRPH for items · cash for delivery">
+            Pay each vendor via QR for the items you bought. The delivery fee is
+            paid in cash to the rider when your goods arrive — it is not added to
+            the QR amount. All vendor orders share one booking group for Keri.
           </Notice>
           <p className="flex items-center justify-center gap-1.5 text-xs text-muted">
             <CreditCard className="h-3.5 w-3.5" />

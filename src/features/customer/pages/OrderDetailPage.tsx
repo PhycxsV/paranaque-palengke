@@ -309,9 +309,15 @@ export default function OrderDetailPage() {
                 {formatPeso(order.subtotal)}
               </span>
             </div>
+            {(order.deliveryFee ?? 0) > 0 ? (
+              <div className="flex items-center justify-between text-sm text-ink/80">
+                <span>Delivery (cash on delivery)</span>
+                <span>{formatPeso(order.deliveryFee)}</span>
+              </div>
+            ) : null}
             <p className="text-xs text-muted">
-              Vendor QR covers items only. Delivery is handled separately via
-              Keri.
+              Vendor QR covers items only. Delivery fee is paid in cash when you
+              receive your goods — it is not included in the QR amount.
             </p>
           </div>
         </SectionCard>

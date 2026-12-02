@@ -218,8 +218,9 @@ export default function CartPage() {
               ) : null}
               <p className="rounded-xl bg-primary-50 p-3 text-xs leading-relaxed text-muted">
                 At checkout you get a separate QR per vendor for the items you
-                bought. Delivery is arranged separately via Keri. All vendor
-                orders in this checkout share one booking group.
+                bought. Delivery fee is paid in cash when you receive your goods
+                — it is not added to the QR amount. All vendor orders share one
+                booking group for Keri.
               </p>
               <Button
                 type="button"

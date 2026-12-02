@@ -21,7 +21,7 @@ export const DELIVERY_FEE_PLACEHOLDER = 100
 /** @deprecated Use DELIVERY_FEE_PLACEHOLDER — kept as alias for existing imports. */
 export const DELIVERY_FEE = DELIVERY_FEE_PLACEHOLDER
 export const DELIVERY_FEE_NOTE =
-  'Delivery is quoted from your drop-off pin for Keri and is not included in the vendor QR amount.'
+  'Delivery fee is paid in cash to the rider when you receive your goods. It is not included in the vendor QR amount.'
 export const DELIVERY_FEE_LOADING_NOTE = 'Calculating delivery fee…'
 export const DELIVERY_FEE_ERROR_NOTE =
   'Could not calculate delivery fee. Check your pin and try again.'
