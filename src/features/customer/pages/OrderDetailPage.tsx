@@ -301,20 +301,18 @@ export default function OrderDetailPage() {
             ))}
           </div>
           <div className="mt-3 space-y-2 rounded-xl bg-primary-50/60 p-4">
-            <div className="flex items-center justify-between text-sm text-ink/80">
-              <span>Subtotal</span>
-              <span>{formatPeso(order.subtotal)}</span>
-            </div>
-            <div className="flex items-center justify-between text-sm text-ink/80">
-              <span>Delivery fee</span>
-              <span>{formatPeso(order.deliveryFee ?? 0)}</span>
-            </div>
-            <div className="flex items-center justify-between border-t border-dashed border-primary/20 pt-2">
-              <span className="font-bold text-primary-deep">Total</span>
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-primary-deep">
+                Amount to pay (items)
+              </span>
               <span className="font-display text-xl font-extrabold text-primary">
-                {formatPeso(order.total)}
+                {formatPeso(order.subtotal)}
               </span>
             </div>
+            <p className="text-xs text-muted">
+              Vendor QR covers items only. Delivery is handled separately via
+              Keri.
+            </p>
           </div>
         </SectionCard>
       </div>

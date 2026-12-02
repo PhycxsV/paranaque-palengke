@@ -140,9 +140,9 @@ export default function PaymentPage() {
             <StatusBadge status={order.status} />
           </div>
           <div className="mt-4 flex items-center justify-between rounded-xl bg-primary-50/70 px-4 py-3">
-            <span className="text-sm text-muted">Amount due</span>
+            <span className="text-sm text-muted">Amount to pay (items)</span>
             <span className="font-display text-2xl font-extrabold text-primary">
-              {formatPeso(order.total)}
+              {formatPeso(order.subtotal)}
             </span>
           </div>
         </SectionCard>
@@ -221,7 +221,7 @@ export default function PaymentPage() {
 
             <PaymentQrCard
               label={vendor?.qrLabel ?? 'Payment QR'}
-              amountLabel={formatPeso(order.total)}
+              amountLabel={formatPeso(order.subtotal)}
               imageUrl={vendor?.paymentQrUrl}
             />
 

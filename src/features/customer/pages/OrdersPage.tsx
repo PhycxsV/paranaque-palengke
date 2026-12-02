@@ -80,7 +80,7 @@ export default function OrdersPage() {
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <p className="font-display text-base font-extrabold text-primary">
-                        {formatPeso(order.total)}
+                        {formatPeso(order.subtotal)}
                         <span className="ml-1.5 font-sans text-xs font-medium text-muted">
                           · {order.items.length}{' '}
                           {order.items.length === 1 ? 'item' : 'items'}

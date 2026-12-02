@@ -94,9 +94,9 @@ function VendorPaymentCard({
       <p className="-mt-1 mb-4 font-mono text-xs text-muted">{order.id}</p>
 
       <div className="mb-5 flex items-center justify-between rounded-xl bg-primary-50/70 px-4 py-3">
-        <span className="text-sm text-muted">Amount (items + delivery share)</span>
+        <span className="text-sm text-muted">Amount to pay (items)</span>
         <span className="font-display text-xl font-extrabold text-primary">
-          {formatPeso(order.total)}
+          {formatPeso(order.subtotal)}
         </span>
       </div>
 
@@ -157,7 +157,7 @@ function VendorPaymentCard({
           )}
           <PaymentQrCard
             label={vendor?.qrLabel ?? 'Payment QR'}
-            amountLabel={formatPeso(order.total)}
+            amountLabel={formatPeso(order.subtotal)}
             imageUrl={vendor?.paymentQrUrl}
           />
           <PaymentProofField

@@ -217,10 +217,9 @@ export default function CartPage() {
                 </Notice>
               ) : null}
               <p className="rounded-xl bg-primary-50 p-3 text-xs leading-relaxed text-muted">
-                The delivery fee is calculated at checkout from your drop-off
-                pin. At checkout you get a separate QR per vendor, and each total
-                includes their share of the delivery fee. All vendor orders in
-                this checkout share one booking group for Keri.
+                At checkout you get a separate QR per vendor for the items you
+                bought. Delivery is arranged separately via Keri. All vendor
+                orders in this checkout share one booking group.
               </p>
               <Button
                 type="button"

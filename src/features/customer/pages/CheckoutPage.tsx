@@ -171,15 +171,12 @@ export default function CheckoutPage() {
     }
   }, [apiMode, dropoffCoords, productIds])
 
-  const deliveryFee = quotedFee ?? DELIVERY_FEE
-  const deliveryShare = Number((deliveryFee / vendorCount).toFixed(2))
   const subtotal = calculateCartTotalWithPricing(
     items,
     products,
     commodities,
     allOffers,
   )
-  const total = subtotal + (quotedFee ?? (apiMode ? 0 : DELIVERY_FEE))
   const totalWeightKg = useMemo(
     () => calculateCartWeightKg(items, products),
     [items, products],
@@ -452,7 +449,7 @@ export default function CheckoutPage() {
             <h2 className="font-display text-xl font-extrabold text-primary-deep">
               Order by vendor
             </h2>
-            {[...groups.entries()].map(([vendorId, vendorItems], index) => {
+            {[...groups.entries()].map(([vendorId, vendorItems]) => {
               const vendor = vendors.find((v) => v.id === vendorId)
               const vendorSubtotal = calculateCartTotalWithPricing(
                 vendorItems,
@@ -460,14 +457,6 @@ export default function CheckoutPage() {
                 commodities,
                 allOffers,
               )
-              const fee =
-                deliveryShare +
-                (index === 0
-                  ? Number(
-                      (deliveryFee - deliveryShare * vendorCount).toFixed(2),
-                    )
-                  : 0)
-              const vendorTotal = vendorSubtotal + fee
 
               return (
                 <SectionCard
@@ -513,24 +502,14 @@ export default function CheckoutPage() {
                       )
                     })}
                   </div>
-                  <div className="mt-2 space-y-1.5 rounded-xl bg-primary-50/60 p-4 text-sm">
-                    <div className="flex justify-between text-ink/80">
-                      <span>Subtotal</span>
-                      <span>{formatPeso(vendorSubtotal)}</span>
-                    </div>
-                    <div className="flex justify-between text-ink/80">
-                      <span>Delivery share</span>
-                      <span>{formatPeso(fee)}</span>
-                    </div>
-                    <div className="flex justify-between border-t border-dashed border-primary/20 pt-2 font-bold text-primary-deep">
-                      <span>Vendor total (QR amount)</span>
-                      <span>{formatPeso(vendorTotal)}</span>
-                    </div>
+                  <div className="mt-2 flex justify-between rounded-xl bg-primary-50/60 p-4 text-sm font-bold text-primary-deep">
+                    <span>Amount to pay (QR)</span>
+                    <span>{formatPeso(vendorSubtotal)}</span>
                   </div>
                   <div className="mt-5">
                     <PaymentQrCard
                       label={vendor?.qrLabel ?? 'Payment QR'}
-                      amountLabel={formatPeso(vendorTotal)}
+                      amountLabel={formatPeso(vendorSubtotal)}
                       imageUrl={vendor?.paymentQrUrl}
                     />
                   </div>
@@ -547,11 +526,11 @@ export default function CheckoutPage() {
             </h2>
             <div className="space-y-3 p-5">
               <div className="flex justify-between text-sm text-ink/80">
-                <span>Subtotal</span>
+                <span>Items (pay via vendor QR)</span>
                 <span className="font-semibold">{formatPeso(subtotal)}</span>
               </div>
               <div className="flex justify-between text-sm text-ink/80">
-                <span>Delivery</span>
+                <span>Delivery (Keri, separate)</span>
                 <span className="font-semibold">
                   {quoteLoading
                     ? '…'
@@ -586,11 +565,11 @@ export default function CheckoutPage() {
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-dashed border-border pt-4">
-                <span className="font-bold text-primary-deep">Grand total</span>
+                <span className="font-bold text-primary-deep">
+                  Pay vendors (QR)
+                </span>
                 <span className="font-display text-2xl font-extrabold text-primary">
-                  {quoteLoading || (apiMode && quotedFee == null)
-                    ? '…'
-                    : formatPeso(total)}
+                  {formatPeso(subtotal)}
                 </span>
               </div>
               {apiMode && !dropoffCoords ? (
