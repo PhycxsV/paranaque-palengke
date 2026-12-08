@@ -161,14 +161,20 @@ export default function HomePage() {
           </div>
         </div>
 
-        <a
-          href="#vendors"
+        <button
+          type="button"
+          onClick={() => {
+            const target =
+              document.getElementById('vendors') ??
+              document.getElementById('categories')
+            target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }}
           className="absolute bottom-24 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/70 transition hover:text-white sm:flex"
           aria-label="Scroll to vendors"
         >
           Scroll
           <ChevronDown className="h-5 w-5 animate-bounce" />
-        </a>
+        </button>
 
         <svg
           className="absolute inset-x-0 bottom-[-1px] h-16 w-full fill-warm-white sm:h-24"
@@ -214,7 +220,7 @@ export default function HomePage() {
         </section>
       )}
 
-      <section className="border-t border-border bg-surface">
+      <section id="categories" className="scroll-mt-20 border-t border-border bg-surface">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
           <RevealOnScroll>
             <SectionHeading
