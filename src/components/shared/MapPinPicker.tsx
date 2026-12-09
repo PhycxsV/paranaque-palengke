@@ -3,18 +3,17 @@ import { MapPin, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { PARANAQUE_BOUNDS, isInsideParanaque } from '@/constants/paranaque-address'
 import { isGoogleMapsConfigured, loadGoogleMaps } from '@/lib/google-maps'
 import { cn } from '@/lib/utils'
 
 type LatLng = { lat: number; lng: number }
 
-/** Search / pin bounds for Parañaque City. */
+/** Search bias around Parañaque / Metro Manila. */
 const GEOCODE_BOUNDS = {
-  north: PARANAQUE_BOUNDS.north,
-  south: PARANAQUE_BOUNDS.south,
-  east: PARANAQUE_BOUNDS.east,
-  west: PARANAQUE_BOUNDS.west,
+  north: 14.56,
+  south: 14.42,
+  east: 121.08,
+  west: 120.96,
 }
 
 /** Default map center when the customer has no saved pin yet. */
@@ -28,7 +27,6 @@ export function MapPinPicker({
   initialSearch = '',
   className,
   markerTitle = 'Drop-off pin',
-  restrictToParanaque = false,
 }: {
   lat: number
   lng: number
@@ -39,8 +37,6 @@ export function MapPinPicker({
   initialSearch?: string
   className?: string
   markerTitle?: string
-  /** When true, rejects pins outside Parañaque bounds. */
-  restrictToParanaque?: boolean
 }) {
   const mapHostRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -61,10 +57,6 @@ export function MapPinPicker({
 
   const onChangeRef = useRef(onChange)
   const onPlaceSelectedRef = useRef(onPlaceSelected)
-  const restrictRef = useRef(restrictToParanaque)
-  useEffect(() => {
-    restrictRef.current = restrictToParanaque
-  }, [restrictToParanaque])
   useEffect(() => {
     onChangeRef.current = onChange
   }, [onChange])
@@ -81,10 +73,6 @@ export function MapPinPicker({
 
   function applyPlace(coords: LatLng, address: string) {
     if (!mapRef.current || !markerRef.current) return
-    if (restrictRef.current && !isInsideParanaque(coords.lat, coords.lng)) {
-      setSearchHint('Pick a place inside Parañaque City only.')
-      return
-    }
     mapRef.current.panTo(coords)
     mapRef.current.setZoom(16)
     markerRef.current.setPosition(coords)
@@ -132,11 +120,6 @@ export function MapPinPicker({
           const next = event.latLng
           if (!next) return
           const coords = { lat: next.lat(), lng: next.lng() }
-          if (restrictRef.current && !isInsideParanaque(coords.lat, coords.lng)) {
-            setSearchHint('Drop-off pin must be inside Parañaque City.')
-            return
-          }
-          setSearchHint('')
           marker.setPosition(coords)
           onChangeRef.current(coords)
         })
@@ -144,19 +127,7 @@ export function MapPinPicker({
         marker.addListener('dragend', () => {
           const pos = marker.getPosition()
           if (!pos) return
-          const coords = { lat: pos.lat(), lng: pos.lng() }
-          if (restrictRef.current && !isInsideParanaque(coords.lat, coords.lng)) {
-            setSearchHint('Drop-off pin must be inside Parañaque City.')
-            const safe = {
-              lat: Math.min(GEOCODE_BOUNDS.north, Math.max(GEOCODE_BOUNDS.south, coords.lat)),
-              lng: Math.min(GEOCODE_BOUNDS.east, Math.max(GEOCODE_BOUNDS.west, coords.lng)),
-            }
-            marker.setPosition(safe)
-            onChangeRef.current(safe)
-            return
-          }
-          setSearchHint('')
-          onChangeRef.current(coords)
+          onChangeRef.current({ lat: pos.lat(), lng: pos.lng() })
         })
 
         mapRef.current = map
@@ -173,7 +144,7 @@ export function MapPinPicker({
               fields: ['formatted_address', 'geometry', 'name'],
               componentRestrictions: { country: 'ph' },
               bounds,
-              strictBounds: restrictRef.current,
+              strictBounds: false,
             },
           )
           autocomplete.bindTo('bounds', map)

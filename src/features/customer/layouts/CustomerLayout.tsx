@@ -15,7 +15,6 @@ import { useChatLiveSync } from '@/hooks/useChatLiveSync'
 import { useOrdersLiveSync } from '@/hooks/useOrdersLiveSync'
 import { useOrderStore } from '@/stores/order-store'
 import type { Order } from '@/types'
-import { AddressUpdateGate } from '@/features/customer/components/AddressUpdateGate'
 import { CustomerBottomNav } from './CustomerBottomNav'
 import { CustomerFooter } from './CustomerFooter'
 import { CustomerHeader } from './CustomerHeader'
@@ -53,9 +52,7 @@ export function CustomerLayout() {
     <div className="flex min-h-screen flex-col max-md:pb-24">
       <CustomerHeader />
       <main className="flex-1">
-        <AddressUpdateGate>
-          <Outlet />
-        </AddressUpdateGate>
+        <Outlet />
       </main>
       <CustomerFooter />
       <CustomerBottomNav />

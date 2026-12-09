@@ -2,6 +2,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Camera,
+  Check,
   LogOut,
   Mail,
   MapPin,
@@ -11,15 +12,19 @@ import {
   User,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { MapPinPicker, DEFAULT_DROPOFF_PIN } from '@/components/shared/MapPinPicker'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SectionCard } from '@/components/shared/SectionCard'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { AddressBook } from '@/features/customer/components/AddressBook'
-import type { AddressFormValues } from '@/features/customer/components/AddressForm'
-import { PARANAQUE_CITY } from '@/constants/paranaque-address'
 import { isApiConfigured } from '@/lib/api'
+import {
+  formatCoordinate,
+  mapPinFromText,
+  parseDropoffCoordinates,
+} from '@/lib/coordinates'
 import { readProfilePhoto } from '@/lib/profile-photo'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -50,6 +55,7 @@ export default function CustomerProfilePage() {
   const authUser = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
   const profile = useCustomerProfileStore((s) => s.profile)
+  const hasSaved = useCustomerProfileStore((s) => s.hasSaved)
   const updateProfile = useCustomerProfileStore((s) => s.updateProfile)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -58,22 +64,34 @@ export default function CustomerProfilePage() {
   const accountPhone = authUser?.phone?.trim() || ''
 
   const [form, setFormRaw] = useState<CustomerProfile>(() => withPhotoDefaults(profile))
+  const [latText, setLatTextRaw] = useState(() => formatCoordinate(profile.dropoffLat))
+  const [lngText, setLngTextRaw] = useState(() => formatCoordinate(profile.dropoffLng))
   const [photoBusy, setPhotoBusy] = useState(false)
   const [saving, setSaving] = useState(false)
 
   // the profile gets refetched a few times when the page opens (session
-  // restore, hydrate). if that lands after the customer already edited notes
-  // or photo, it wiped their pick. so remember when they touched anything and
+  // restore, hydrate). if that lands after the customer already picked a
+  // place, it wiped their pick. so remember when they touched anything and
   // stop overwriting the form after that
   const touchedRef = useRef(false)
   const setForm: typeof setFormRaw = (value) => {
     touchedRef.current = true
     setFormRaw(value)
   }
+  const setLatText: typeof setLatTextRaw = (value) => {
+    touchedRef.current = true
+    setLatTextRaw(value)
+  }
+  const setLngText: typeof setLngTextRaw = (value) => {
+    touchedRef.current = true
+    setLngTextRaw(value)
+  }
 
   useEffect(() => {
     if (touchedRef.current) return
     setFormRaw(withPhotoDefaults(profile))
+    setLatTextRaw(formatCoordinate(profile.dropoffLat))
+    setLngTextRaw(formatCoordinate(profile.dropoffLng))
   }, [profile])
 
   useEffect(() => {
@@ -99,31 +117,13 @@ export default function CustomerProfilePage() {
   ])
 
   const dirty =
+    form.deliveryAddress !== (profile.deliveryAddress ?? '') ||
+    form.dropoffLandmark !== (profile.dropoffLandmark ?? '') ||
+    form.dropoffPlace !== (profile.dropoffPlace ?? '') ||
+    latText.trim() !== formatCoordinate(profile.dropoffLat) ||
+    lngText.trim() !== formatCoordinate(profile.dropoffLng) ||
     form.notes !== (profile.notes ?? '') ||
     form.photoUrl !== (profile.photoUrl ?? '')
-
-  async function persistAddressMutation(
-    input: Parameters<typeof persistCustomerProfile>[0],
-  ) {
-    if (!isApiConfigured() || !authUser) {
-      toast.error('Sign in to save addresses to your account.')
-      throw new Error('Not signed in')
-    }
-    await persistCustomerProfile(input)
-  }
-
-  function toAddPayload(values: AddressFormValues) {
-    return {
-      label: values.label || undefined,
-      city: PARANAQUE_CITY as typeof PARANAQUE_CITY,
-      barangay: values.barangay,
-      addressLine: values.addressLine,
-      landmark: values.landmark,
-      lat: values.lat,
-      lng: values.lng,
-      isDefault: values.isDefault,
-    }
-  }
 
   async function onPickPhoto(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -150,8 +150,13 @@ export default function CustomerProfilePage() {
       toast.error('No phone on your account. Register again with a phone number.')
       return
     }
-    if (!profile.addressReady) {
-      toast.error('Add a Parañaque address below before saving notes.')
+    if (!form.deliveryAddress.trim()) {
+      toast.error('Please enter your drop-off address.')
+      return
+    }
+    const coordinates = parseDropoffCoordinates(latText, lngText)
+    if (!coordinates.ok) {
+      toast.error(coordinates.message)
       return
     }
 
@@ -159,19 +164,30 @@ export default function CustomerProfilePage() {
       ...form,
       name: accountName || form.name,
       contactNumber: phone,
+      dropoffLat: coordinates.lat,
+      dropoffLng: coordinates.lng,
     }
+    // Local cache first so the form never loses edits if the API is unreachable.
+    // saved now, so it's fine for the form to follow the profile again
     touchedRef.current = false
     updateProfile(next)
 
     if (!isApiConfigured() || !authUser) {
-      toast.success('Profile saved on this device.')
+      toast.success('Profile saved. Checkout will use these details.')
       return
     }
 
     setSaving(true)
     try {
-      await persistCustomerProfile({ notes: next.notes })
-      toast.success('Profile saved. Checkout will use your default address.')
+      await persistCustomerProfile({
+        deliveryAddress: next.deliveryAddress,
+        dropoffLat: next.dropoffLat,
+        dropoffLng: next.dropoffLng,
+        dropoffLandmark: next.dropoffLandmark,
+        dropoffPlace: next.dropoffPlace,
+        notes: next.notes,
+      })
+      toast.success('Profile saved. Checkout will use these details.')
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -342,53 +358,139 @@ export default function CustomerProfilePage() {
             </SectionCard>
           </aside>
 
-          <SectionCard title="Parañaque addresses" icon={MapPin}>
-            {!profile.addressReady ? (
-              <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-                System update: add at least one Parañaque address (barangay +
-                address line + pin) to keep ordering.
-              </p>
-            ) : null}
-            <AddressBook
-              addresses={profile.savedAddresses}
-              legacyDeliveryAddress={profile.deliveryAddress}
-              onAdd={async (values) => {
-                await persistAddressMutation({ addAddress: toAddPayload(values) })
-              }}
-              onUpdate={async (id, values) => {
-                await persistAddressMutation({
-                  updateAddress: { id, ...toAddPayload(values) },
-                })
-              }}
-              onDelete={async (id) => {
-                await persistAddressMutation({ deleteAddressId: id })
-              }}
-              onSetDefault={async (id) => {
-                await persistAddressMutation({ defaultAddressId: id })
-              }}
-            />
+          {/* Main: delivery details, map beside the fields on wide screens */}
+          <SectionCard title="Delivery details" icon={MapPin}>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div className="grid gap-5 xl:grid-cols-2">
+                <div className="space-y-3">
+                  <MapPinPicker
+                    {...mapPinFromText(latText, lngText, DEFAULT_DROPOFF_PIN)}
+                    initialSearch={profile.dropoffPlace}
+                    onChange={({ lat, lng }) => {
+                      setLatText(formatCoordinate(lat))
+                      setLngText(formatCoordinate(lng))
+                      setForm((f) => ({
+                        ...f,
+                        dropoffLat: lat,
+                        dropoffLng: lng,
+                      }))
+                    }}
+                    onPlaceSelected={({ address, lat, lng }) => {
+                      setLatText(formatCoordinate(lat))
+                      setLngText(formatCoordinate(lng))
+                      setForm((f) => ({
+                        ...f,
+                        deliveryAddress: f.deliveryAddress.trim()
+                          ? f.deliveryAddress
+                          : address,
+                        dropoffPlace: address,
+                        dropoffLat: lat,
+                        dropoffLng: lng,
+                      }))
+                    }}
+                  />
+                </div>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4 border-t border-border pt-5">
-              <div className="grid gap-1.5">
-                <Label htmlFor="profile-notes">Default notes (optional)</Label>
-                <Textarea
-                  id="profile-notes"
-                  value={form.notes}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, notes: e.target.value }))
-                  }
-                  placeholder="e.g. Leave with guard, call on arrival…"
-                  rows={3}
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={saving || !dirty}>
-                  {saving ? 'Saving…' : 'Save notes'}
-                </Button>
+                <div className="space-y-3">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="profile-address">Drop-off address *</Label>
+                    <Textarea
+                      id="profile-address"
+                      value={form.deliveryAddress}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          deliveryAddress: e.target.value,
+                        }))
+                      }
+                      placeholder="House/unit no., street, barangay, landmark…"
+                      rows={4}
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="profile-landmark">Landmark</Label>
+                    <Input
+                      id="profile-landmark"
+                      value={form.dropoffLandmark}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          dropoffLandmark: e.target.value,
+                        }))
+                      }
+                      placeholder="e.g. Beside the blue gate, near the chapel"
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="profile-notes">
+                      Default notes (optional)
+                    </Label>
+                    <Textarea
+                      id="profile-notes"
+                      value={form.notes}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, notes: e.target.value }))
+                      }
+                      placeholder="e.g. Leave with guard, call on arrival…"
+                      rows={3}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="profile-lat">Latitude</Label>
+                      <Input
+                        id="profile-lat"
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        min={-90}
+                        max={90}
+                        value={latText}
+                        onChange={(e) => setLatText(e.target.value)}
+                        placeholder="14.4793"
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="profile-lng">Longitude</Label>
+                      <Input
+                        id="profile-lng"
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        min={-180}
+                        max={180}
+                        value={lngText}
+                        onChange={(e) => setLngText(e.target.value)}
+                        placeholder="121.0198"
+                      />
+                    </div>
+                    <Button
+                      type="submit"
+                      className="col-span-2 sm:col-span-1"
+                      disabled={saving || (!dirty && hasSaved)}
+                    >
+                      <Check className="h-4 w-4" />
+                      {saving
+                        ? 'Saving…'
+                        : hasSaved
+                          ? 'Save changes'
+                          : 'Save profile'}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted">
+                    Search or drag the pin for your drop-off. Landmark and pin
+                    are required at checkout.{' '}
+                    <span className="font-semibold text-primary-deep">
+                      {dirty || !hasSaved
+                        ? 'You have unsaved changes.'
+                        : 'All changes saved.'}
+                    </span>
+                  </p>
+                </div>
               </div>
             </form>
           </SectionCard>
-
         </div>
       </div>
     </>

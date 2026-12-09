@@ -1,6 +1,6 @@
 import type { DeliveryStatus } from '@/types'
 
-/** Canonical Keri delivery steps (after payment confirm). Happy path only. */
+/** Canonical Keri delivery steps (after payment confirm). */
 export const DELIVERY_FLOW: DeliveryStatus[] = [
   'packing',
   'ready_for_keri',
@@ -8,9 +8,10 @@ export const DELIVERY_FLOW: DeliveryStatus[] = [
   'delivered',
 ]
 
-const TERMINAL_STATUSES: DeliveryStatus[] = ['cancelled', 'returned']
-
-const ADVANCE_LABELS: Partial<Record<DeliveryStatus, string>> = {
+const ADVANCE_LABELS: Record<
+  Exclude<DeliveryStatus, 'delivered'>,
+  string
+> = {
   packing: 'Mark ready for Keri',
   ready_for_keri: 'Mark out for delivery (Keri)',
   out_for_delivery: 'Mark delivered',
@@ -28,22 +29,16 @@ export function normalizeDeliveryStatus(
     status === 'packing' ||
     status === 'ready_for_keri' ||
     status === 'out_for_delivery' ||
-    status === 'delivered' ||
-    status === 'cancelled' ||
-    status === 'returned'
+    status === 'delivered'
   ) {
     return status
   }
   return 'packing'
 }
 
-export function isTerminalDeliveryStatus(status: DeliveryStatus): boolean {
-  return TERMINAL_STATUSES.includes(status)
-}
-
 export function nextDeliveryActionLabel(status: DeliveryStatus): string | null {
-  if (isTerminalDeliveryStatus(status) || status === 'delivered') return null
-  return ADVANCE_LABELS[status] ?? null
+  if (status === 'delivered') return null
+  return ADVANCE_LABELS[status]
 }
 
 /** Random 5-digit PIN (10000–99999) for vendor ↔ rider pickup verification. */
