@@ -23,6 +23,8 @@ export type DeliveryStatus =
   | 'ready_for_keri'
   | 'out_for_delivery'
   | 'delivered'
+  | 'cancelled'
+  | 'returned'
 
 export type OfferStatus =
   | 'pending'
@@ -326,6 +328,10 @@ export interface CheckoutFormInput {
   /** Landmark / handoff hint for the rider. */
   dropoffLandmark: string
   notes?: string
+  /** Structured Parañaque fields (preferred at checkout). */
+  city?: string
+  barangay?: string
+  addressLine?: string
 }
 
 export interface OfferFormInput {

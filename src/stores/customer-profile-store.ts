@@ -1,5 +1,10 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import {
+  computeAddressReady,
+  formatParanaqueDeliveryAddress,
+  type SavedAddress,
+} from '@/constants/paranaque-address'
 import { STORAGE_PREFIX } from '@/constants'
 import {
   fetchCustomerProfile,
@@ -26,6 +31,10 @@ export interface CustomerProfile {
   notes: string
   /** Local profile photo as a data URL. */
   photoUrl: string
+  /** Shopee-style Parañaque address book. */
+  savedAddresses: SavedAddress[]
+  /** Server-computed: has at least one valid Parañaque address. */
+  addressReady: boolean
 }
 
 interface CustomerProfileState {
@@ -50,6 +59,8 @@ export const EMPTY_CUSTOMER_PROFILE: CustomerProfile = {
   dropoffPlace: '',
   notes: '',
   photoUrl: '',
+  savedAddresses: [],
+  addressReady: false,
 }
 
 function finiteOrNull(value: unknown): number | null {
@@ -85,6 +96,13 @@ export const useCustomerProfileStore = create<CustomerProfileState>()(
           }
           if (patch.notes !== undefined) next.notes = patch.notes.trim()
           if (patch.photoUrl !== undefined) next.photoUrl = patch.photoUrl
+          if (patch.savedAddresses !== undefined) {
+            next.savedAddresses = patch.savedAddresses
+            next.addressReady = computeAddressReady(patch.savedAddresses)
+          }
+          if (patch.addressReady !== undefined) {
+            next.addressReady = patch.addressReady
+          }
           return { hasSaved: true, profile: next }
         }),
       applyRemoteProfile: (remote) =>
@@ -110,8 +128,19 @@ export const useCustomerProfileStore = create<CustomerProfileState>()(
             next.dropoffPlace = remote.dropoffPlace.trim()
           }
           if (remote.notes !== undefined) next.notes = remote.notes.trim()
+          if (remote.savedAddresses !== undefined) {
+            next.savedAddresses = remote.savedAddresses
+          }
+          if (remote.addressReady !== undefined) {
+            next.addressReady = remote.addressReady
+          } else if (remote.savedAddresses !== undefined) {
+            next.addressReady = computeAddressReady(remote.savedAddresses)
+          }
           return {
-            hasSaved: state.hasSaved || Boolean(next.deliveryAddress),
+            hasSaved:
+              state.hasSaved ||
+              Boolean(next.deliveryAddress) ||
+              next.savedAddresses.length > 0,
             profile: next,
           }
         }),
@@ -136,6 +165,9 @@ export const useCustomerProfileStore = create<CustomerProfileState>()(
       name: `${STORAGE_PREFIX}-customer-profile`,
       merge: (persisted, current) => {
         const p = persisted as Partial<CustomerProfileState> | undefined
+        const savedAddresses = Array.isArray(p?.profile?.savedAddresses)
+          ? p.profile.savedAddresses
+          : []
         return {
           ...current,
           ...p,
@@ -147,6 +179,11 @@ export const useCustomerProfileStore = create<CustomerProfileState>()(
             dropoffLandmark: p?.profile?.dropoffLandmark ?? '',
             dropoffPlace: p?.profile?.dropoffPlace ?? '',
             photoUrl: p?.profile?.photoUrl ?? '',
+            savedAddresses,
+            addressReady:
+              typeof p?.profile?.addressReady === 'boolean'
+                ? p.profile.addressReady
+                : computeAddressReady(savedAddresses),
           },
         }
       },
@@ -175,10 +212,35 @@ export async function persistCustomerProfile(
   useCustomerProfileStore.getState().applyRemoteProfile(remote)
 }
 
-/** Checkout form seeded from the saved profile. */
+export function defaultSavedAddress(
+  profile: CustomerProfile,
+): SavedAddress | null {
+  return (
+    profile.savedAddresses.find((a) => a.isDefault) ??
+    profile.savedAddresses[0] ??
+    null
+  )
+}
+
+/** Checkout form seeded from the saved profile / default address. */
 export function profileToCheckoutForm(
   profile: CustomerProfile,
 ): CheckoutFormInput {
+  const def = defaultSavedAddress(profile)
+  if (def) {
+    return {
+      customerName: profile.name,
+      contactNumber: profile.contactNumber,
+      deliveryAddress: formatParanaqueDeliveryAddress(def),
+      dropoffLat: def.lat,
+      dropoffLng: def.lng,
+      dropoffLandmark: def.landmark,
+      notes: profile.notes,
+      city: def.city,
+      barangay: def.barangay,
+      addressLine: def.addressLine,
+    }
+  }
   return {
     customerName: profile.name,
     contactNumber: profile.contactNumber,
