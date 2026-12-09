@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { MapPinPicker, DEFAULT_DROPOFF_PIN } from '@/components/shared/MapPinPicker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -77,14 +77,20 @@ export function AddressForm({
   initial,
   submitLabel = 'Save address',
   showDefaultToggle = true,
+  /** When true, render without a nested <form> (for checkout). */
+  embedded = false,
   onSubmit,
+  onChange,
   onCancel,
   className,
 }: {
   initial?: Partial<AddressFormValues> & { deliveryAddress?: string }
   submitLabel?: string
   showDefaultToggle?: boolean
-  onSubmit: (values: AddressFormValues) => void | Promise<void>
+  embedded?: boolean
+  onSubmit?: (values: AddressFormValues) => void | Promise<void>
+  /** Fires on every field/pin change so parents (checkout) stay in sync. */
+  onChange?: (values: AddressFormValues) => void
   onCancel?: () => void
   className?: string
 }) {
@@ -93,30 +99,49 @@ export function AddressForm({
   const [lngText, setLngText] = useState(() => formatCoordinate(form.lng))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault()
+  function commit(next: AddressFormValues) {
+    setForm(next)
+    onChangeRef.current?.(next)
+  }
+
+  function patchForm(patch: Partial<AddressFormValues>) {
+    setForm((prev) => {
+      const next = { ...prev, ...patch }
+      onChangeRef.current?.(next)
+      return next
+    })
+  }
+
+  async function handleSubmit(event?: React.FormEvent) {
+    event?.preventDefault()
+    event?.stopPropagation()
     const message = validateAddressForm(form)
     if (message) {
       setError(message)
       return
     }
     setError('')
+    if (!onSubmit) return
     setBusy(true)
     try {
-      await onSubmit({
+      const values: AddressFormValues = {
         ...form,
         label: form.label.trim(),
         addressLine: form.addressLine.trim(),
         landmark: form.landmark.trim(),
-      })
+      }
+      commit(values)
+      await onSubmit(values)
     } finally {
       setBusy(false)
     }
   }
 
-  return (
-    <form onSubmit={handleSubmit} className={cn('space-y-4', className)}>
+  const fields = (
+    <>
       <div className="grid gap-4 xl:grid-cols-2">
         <MapPinPicker
           lat={form.lat}
@@ -130,7 +155,7 @@ export function AddressForm({
             setError('')
             setLatText(formatCoordinate(lat))
             setLngText(formatCoordinate(lng))
-            setForm((f) => ({ ...f, lat, lng }))
+            patchForm({ lat, lng })
           }}
           onPlaceSelected={({ lat, lng }) => {
             if (!isInsideParanaque(lat, lng)) {
@@ -140,7 +165,8 @@ export function AddressForm({
             setError('')
             setLatText(formatCoordinate(lat))
             setLngText(formatCoordinate(lng))
-            setForm((f) => ({ ...f, lat, lng }))
+            // Place search moves the pin; drag afterward still updates via onChange.
+            patchForm({ lat, lng })
           }}
         />
 
@@ -154,7 +180,7 @@ export function AddressForm({
             <Label htmlFor="address-barangay">Barangay *</Label>
             <Select
               value={form.barangay || undefined}
-              onValueChange={(barangay) => setForm((f) => ({ ...f, barangay }))}
+              onValueChange={(barangay) => patchForm({ barangay })}
             >
               <SelectTrigger id="address-barangay">
                 <SelectValue placeholder="Select barangay" />
@@ -174,11 +200,9 @@ export function AddressForm({
             <Input
               id="address-line"
               value={form.addressLine}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, addressLine: e.target.value }))
-              }
+              onChange={(e) => patchForm({ addressLine: e.target.value })}
               placeholder="Block / unit / street"
-              required
+              required={!embedded}
             />
           </div>
 
@@ -187,11 +211,9 @@ export function AddressForm({
             <Input
               id="address-landmark"
               value={form.landmark}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, landmark: e.target.value }))
-              }
+              onChange={(e) => patchForm({ landmark: e.target.value })}
               placeholder="e.g. Beside the blue gate"
-              required
+              required={!embedded}
             />
           </div>
 
@@ -200,7 +222,7 @@ export function AddressForm({
             <Input
               id="address-label"
               value={form.label}
-              onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
+              onChange={(e) => patchForm({ label: e.target.value })}
               placeholder="Home, Work…"
             />
           </div>
@@ -210,9 +232,7 @@ export function AddressForm({
               <input
                 type="checkbox"
                 checked={form.isDefault}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, isDefault: e.target.checked }))
-                }
+                onChange={(e) => patchForm({ isDefault: e.target.checked })}
                 className="h-4 w-4 rounded border-border"
               />
               Set as default checkout address
@@ -239,21 +259,43 @@ export function AddressForm({
               <Input id="address-lng" value={lngText} readOnly />
             </div>
           </div>
+          <p className="text-[11px] text-muted">
+            These coordinates come from the map pin. Drag the pin to the exact
+            drop-off before saving.
+          </p>
         </div>
       </div>
 
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
 
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
-          {busy ? 'Saving…' : submitLabel}
-        </Button>
-        {onCancel ? (
-          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
-            Cancel
-          </Button>
-        ) : null}
-      </div>
+      {onSubmit || onCancel ? (
+        <div className="flex flex-wrap gap-2">
+          {onSubmit ? (
+            <Button
+              type={embedded ? 'button' : 'submit'}
+              disabled={busy}
+              onClick={embedded ? () => void handleSubmit() : undefined}
+            >
+              {busy ? 'Saving…' : submitLabel}
+            </Button>
+          ) : null}
+          {onCancel ? (
+            <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  )
+
+  if (embedded) {
+    return <div className={cn('space-y-4', className)}>{fields}</div>
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className={cn('space-y-4', className)}>
+      {fields}
     </form>
   )
 }

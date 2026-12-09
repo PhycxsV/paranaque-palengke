@@ -14,8 +14,10 @@ import { ProductImage } from '@/components/shared/ProductImage'
 import { SectionCard } from '@/components/shared/SectionCard'
 import {
   AddressForm,
+  validateAddressForm,
   type AddressFormValues,
 } from '@/features/customer/components/AddressForm'
+import { DEFAULT_DROPOFF_PIN } from '@/components/shared/MapPinPicker'
 import {
   formatParanaqueDeliveryAddress,
   PARANAQUE_CITY,
@@ -247,6 +249,22 @@ export default function CheckoutPage() {
       toast.error('Please enter your contact number.')
       return
     }
+    if (useDifferentAddress) {
+      const differentCheck = validateAddressForm({
+        label: '',
+        barangay: form.barangay ?? '',
+        addressLine: form.addressLine ?? '',
+        landmark: form.dropoffLandmark,
+        lat: form.dropoffLat ?? NaN,
+        lng: form.dropoffLng ?? NaN,
+        isDefault: false,
+      })
+      if (differentCheck) {
+        toast.error(differentCheck)
+        return
+      }
+    }
+
     if (!form.barangay?.trim() || !form.addressLine?.trim()) {
       toast.error('Pick a Parañaque address or enter a different one.')
       return
@@ -429,7 +447,22 @@ export default function CheckoutPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setUseDifferentAddress(true)}
+                    onClick={() => {
+                      setUseDifferentAddress(true)
+                      setSaveDifferentAddress(false)
+                      // Clear default so Place Order / Also save cannot keep
+                      // shipping to the old pin while this form is open.
+                      setForm((f) => ({
+                        ...f,
+                        city: PARANAQUE_CITY,
+                        barangay: '',
+                        addressLine: '',
+                        deliveryAddress: '',
+                        dropoffLandmark: '',
+                        dropoffLat: DEFAULT_DROPOFF_PIN.lat,
+                        dropoffLng: DEFAULT_DROPOFF_PIN.lng,
+                      }))
+                    }}
                   >
                     Send to a different address
                   </Button>
@@ -446,11 +479,15 @@ export default function CheckoutPage() {
                           variant="ghost"
                           onClick={() => {
                             setUseDifferentAddress(false)
+                            setSaveDifferentAddress(false)
                             const def =
                               profile.savedAddresses.find(
                                 (a) => a.id === selectedAddressId,
                               ) ?? defaultSavedAddress(profile)
-                            if (def) setForm((f) => applyAddressToForm(f, def))
+                            if (def) {
+                              setSelectedAddressId(def.id)
+                              setForm((f) => applyAddressToForm(f, def))
+                            }
                           }}
                         >
                           Use saved address
@@ -458,9 +495,11 @@ export default function CheckoutPage() {
                       ) : null}
                     </div>
                     <AddressForm
+                      embedded
                       showDefaultToggle={false}
-                      submitLabel="Use this address"
-                      onSubmit={(values: AddressFormValues) => {
+                      onChange={(values: AddressFormValues) => {
+                        // Live-sync pin + fields into checkout so Place Order
+                        // and "Also save" use this address, not the default.
                         setForm((f) =>
                           applyAddressToForm(f, {
                             city: PARANAQUE_CITY,
@@ -471,7 +510,6 @@ export default function CheckoutPage() {
                             lng: values.lng,
                           }),
                         )
-                        toast.success('Different address applied for this order')
                       }}
                     />
                     <label className="flex items-center gap-2 text-sm text-ink">
