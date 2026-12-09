@@ -7,12 +7,20 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { CheckoutSteps } from '@/components/shared/CheckoutSteps'
-import { MapPinPicker, DEFAULT_DROPOFF_PIN } from '@/components/shared/MapPinPicker'
 import { PaymentQrCard } from '@/components/shared/PaymentQrCard'
 import { Notice } from '@/components/shared/Notice'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ProductImage } from '@/components/shared/ProductImage'
 import { SectionCard } from '@/components/shared/SectionCard'
+import {
+  AddressForm,
+  type AddressFormValues,
+} from '@/features/customer/components/AddressForm'
+import {
+  formatParanaqueDeliveryAddress,
+  PARANAQUE_CITY,
+  type SavedAddress,
+} from '@/constants/paranaque-address'
 import { useCartStore } from '@/stores/cart-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { useProductStore } from '@/stores/product-store'
@@ -20,6 +28,7 @@ import { useVendorStore } from '@/stores/vendor-store'
 import { useOrderStore } from '@/stores/order-store'
 import { useCommodityStore } from '@/stores/commodity-store'
 import {
+  defaultSavedAddress,
   persistCustomerProfile,
   profileToCheckoutForm,
   useCustomerProfileStore,
@@ -34,19 +43,34 @@ import {
   MAX_BOOKING_WEIGHT_MESSAGE,
 } from '@/constants'
 import { isApiConfigured, quoteDeliveryFee } from '@/lib/api'
-import {
-  formatCoordinate,
-  mapPinFromText,
-  parseDropoffCoordinates,
-} from '@/lib/coordinates'
+import { formatCoordinate } from '@/lib/coordinates'
 import {
   resolveCartUnitPrice,
   calculateCartTotalWithPricing,
   calculateCartWeightKg,
   groupCartItemsByVendor,
 } from '@/lib/pricing'
-import { formatPeso } from '@/lib/utils'
+import { cn, formatPeso } from '@/lib/utils'
 import type { CheckoutFormInput } from '@/types'
+
+function applyAddressToForm(
+  prev: CheckoutFormInput,
+  address: Pick<
+    SavedAddress,
+    'barangay' | 'addressLine' | 'landmark' | 'lat' | 'lng' | 'city'
+  >,
+): CheckoutFormInput {
+  return {
+    ...prev,
+    city: address.city || PARANAQUE_CITY,
+    barangay: address.barangay,
+    addressLine: address.addressLine,
+    deliveryAddress: formatParanaqueDeliveryAddress(address),
+    dropoffLandmark: address.landmark,
+    dropoffLat: address.lat,
+    dropoffLng: address.lng,
+  }
+}
 
 export default function CheckoutPage() {
   const navigate = useNavigate()
@@ -72,12 +96,12 @@ export default function CheckoutPage() {
       contactNumber: base.contactNumber || fallbackPhone,
     }
   })
-  const [latText, setLatText] = useState(() => formatCoordinate(profile.dropoffLat))
-  const [lngText, setLngText] = useState(() => formatCoordinate(profile.dropoffLng))
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
+    () => defaultSavedAddress(profile)?.id ?? null,
+  )
+  const [useDifferentAddress, setUseDifferentAddress] = useState(false)
+  const [saveDifferentAddress, setSaveDifferentAddress] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  // what they picked in Find place on this page. null = nothing picked yet,
-  // so we keep showing (and saving) the place from their profile
-  const [pickedPlace, setPickedPlace] = useState<string | null>(null)
   const [quotedFee, setQuotedFee] = useState<number | null>(null)
   // distance + branch that the quote was based on, shown so the fee isn't a black box
   const [quotedDistance, setQuotedDistance] = useState<{
@@ -94,17 +118,21 @@ export default function CheckoutPage() {
     const resolvedName = profile.name.trim() || authUser?.name?.trim() || ''
     const resolvedPhone =
       profile.contactNumber.trim() || authUser?.phone?.trim() || ''
-    setForm((f) => ({
-      ...f,
-      customerName: f.customerName || resolvedName,
-      contactNumber: f.contactNumber || resolvedPhone,
-      deliveryAddress: f.deliveryAddress || profile.deliveryAddress,
-      dropoffLandmark: f.dropoffLandmark || profile.dropoffLandmark,
-      notes: f.notes || profile.notes,
-    }))
-    setLatText((v) => v || formatCoordinate(profile.dropoffLat))
-    setLngText((v) => v || formatCoordinate(profile.dropoffLng))
-  }, [profile, authUser])
+    const def = defaultSavedAddress(profile)
+    setForm((f) => {
+      const next = {
+        ...f,
+        customerName: f.customerName || resolvedName,
+        contactNumber: f.contactNumber || resolvedPhone,
+        notes: f.notes || profile.notes,
+      }
+      if (!useDifferentAddress && def && !f.barangay) {
+        return applyAddressToForm(next, def)
+      }
+      return next
+    })
+    if (!selectedAddressId && def) setSelectedAddressId(def.id)
+  }, [profile, authUser, selectedAddressId, useDifferentAddress])
 
   const groups = useMemo(
     () => groupCartItemsByVendor(items, products),
@@ -116,10 +144,16 @@ export default function CheckoutPage() {
     [items],
   )
   const dropoffCoords = useMemo(() => {
-    const parsed = parseDropoffCoordinates(latText, lngText)
-    if (!parsed.ok || parsed.lat == null || parsed.lng == null) return null
-    return { lat: parsed.lat, lng: parsed.lng }
-  }, [latText, lngText])
+    if (
+      form.dropoffLat == null ||
+      form.dropoffLng == null ||
+      !Number.isFinite(form.dropoffLat) ||
+      !Number.isFinite(form.dropoffLng)
+    ) {
+      return null
+    }
+    return { lat: form.dropoffLat, lng: form.dropoffLng }
+  }, [form.dropoffLat, form.dropoffLng])
 
   useEffect(() => {
     if (!apiMode) {
@@ -213,14 +247,12 @@ export default function CheckoutPage() {
       toast.error('Please enter your contact number.')
       return
     }
-    if (!form.deliveryAddress.trim()) {
-      toast.error('Please enter your drop-off address.')
+    if (!form.barangay?.trim() || !form.addressLine?.trim()) {
+      toast.error('Pick a Parañaque address or enter a different one.')
       return
     }
-
-    const coordinates = parseDropoffCoordinates(latText, lngText)
-    if (!coordinates.ok) {
-      toast.error(coordinates.message)
+    if (!form.deliveryAddress.trim()) {
+      toast.error('Please enter your drop-off address.')
       return
     }
     if (apiMode) {
@@ -228,16 +260,27 @@ export default function CheckoutPage() {
         toast.error('Please enter a drop-off landmark.')
         return
       }
-      if (coordinates.lat === null || coordinates.lng === null) {
-        toast.error('Please enter your drop-off latitude and longitude.')
+      if (
+        form.dropoffLat === null ||
+        form.dropoffLng === null ||
+        !Number.isFinite(form.dropoffLat) ||
+        !Number.isFinite(form.dropoffLng)
+      ) {
+        toast.error('Please set your drop-off pin inside Parañaque.')
         return
       }
     }
 
     const customer: CheckoutFormInput = {
       ...form,
-      dropoffLat: coordinates.lat,
-      dropoffLng: coordinates.lng,
+      city: form.city || PARANAQUE_CITY,
+      barangay: form.barangay.trim(),
+      addressLine: form.addressLine.trim(),
+      deliveryAddress: formatParanaqueDeliveryAddress({
+        addressLine: form.addressLine,
+        barangay: form.barangay,
+        city: form.city || PARANAQUE_CITY,
+      }),
       dropoffLandmark: form.dropoffLandmark.trim(),
     }
 
@@ -259,20 +302,28 @@ export default function CheckoutPage() {
     }
 
     saveFromCheckout(customer)
-    if (apiMode) {
+    if (apiMode && useDifferentAddress && saveDifferentAddress) {
       try {
         await persistCustomerProfile({
-          deliveryAddress: customer.deliveryAddress,
-          dropoffLat: customer.dropoffLat,
-          dropoffLng: customer.dropoffLng,
-          dropoffLandmark: customer.dropoffLandmark,
-          dropoffPlace:
-            pickedPlace ?? useCustomerProfileStore.getState().profile.dropoffPlace,
+          addAddress: {
+            city: PARANAQUE_CITY,
+            barangay: customer.barangay!,
+            addressLine: customer.addressLine!,
+            landmark: customer.dropoffLandmark,
+            lat: customer.dropoffLat!,
+            lng: customer.dropoffLng!,
+            isDefault: false,
+          },
           notes: customer.notes ?? '',
         })
       } catch {
-        // The order is placed; the profile stays cached on this device.
-        toast.warning('Order placed, but your profile could not be saved to the server.')
+        toast.warning('Order placed, but the new address could not be saved.')
+      }
+    } else if (apiMode && customer.notes !== undefined) {
+      try {
+        await persistCustomerProfile({ notes: customer.notes ?? '' })
+      } catch {
+        // Order is placed; notes can stay local.
       }
     }
     clearCart()
@@ -338,98 +389,120 @@ export default function CheckoutPage() {
                   required
                 />
               </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="deliveryAddress">Drop-off address *</Label>
-                <Textarea
-                  id="deliveryAddress"
-                  value={form.deliveryAddress}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, deliveryAddress: e.target.value }))
-                  }
-                  placeholder="House/unit no., street, barangay, landmark…"
-                  rows={3}
-                  required
-                />
-                <p className="text-xs text-muted">
-                  Where Keri should deliver your order.
-                </p>
+              <div className="space-y-3">
+                <Label>Delivery address (Parañaque only) *</Label>
+                {profile.savedAddresses.length > 0 && !useDifferentAddress ? (
+                  <ul className="space-y-2">
+                    {profile.savedAddresses.map((address) => (
+                      <li key={address.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedAddressId(address.id)
+                            setForm((f) => applyAddressToForm(f, address))
+                          }}
+                          className={cn(
+                            'w-full rounded-xl border px-3 py-3 text-left transition',
+                            selectedAddressId === address.id
+                              ? 'border-primary bg-lime-50 ring-2 ring-primary/20'
+                              : 'border-border bg-warm-white hover:border-primary/40',
+                          )}
+                        >
+                          <p className="text-sm font-bold text-primary-deep">
+                            {address.label?.trim() || address.barangay}
+                            {address.isDefault ? (
+                              <span className="ml-2 text-[10px] font-bold uppercase tracking-wide text-primary">
+                                Default
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted">
+                            {formatParanaqueDeliveryAddress(address)}
+                          </p>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+
+                {!useDifferentAddress ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setUseDifferentAddress(true)}
+                  >
+                    Send to a different address
+                  </Button>
+                ) : (
+                  <div className="space-y-3 rounded-xl border border-border p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-primary-deep">
+                        Different Parañaque address
+                      </p>
+                      {profile.savedAddresses.length > 0 ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setUseDifferentAddress(false)
+                            const def =
+                              profile.savedAddresses.find(
+                                (a) => a.id === selectedAddressId,
+                              ) ?? defaultSavedAddress(profile)
+                            if (def) setForm((f) => applyAddressToForm(f, def))
+                          }}
+                        >
+                          Use saved address
+                        </Button>
+                      ) : null}
+                    </div>
+                    <AddressForm
+                      showDefaultToggle={false}
+                      submitLabel="Use this address"
+                      onSubmit={(values: AddressFormValues) => {
+                        setForm((f) =>
+                          applyAddressToForm(f, {
+                            city: PARANAQUE_CITY,
+                            barangay: values.barangay,
+                            addressLine: values.addressLine,
+                            landmark: values.landmark,
+                            lat: values.lat,
+                            lng: values.lng,
+                          }),
+                        )
+                        toast.success('Different address applied for this order')
+                      }}
+                    />
+                    <label className="flex items-center gap-2 text-sm text-ink">
+                      <input
+                        type="checkbox"
+                        checked={saveDifferentAddress}
+                        onChange={(e) =>
+                          setSaveDifferentAddress(e.target.checked)
+                        }
+                        className="h-4 w-4 rounded border-border"
+                      />
+                      Also save this address to my account
+                    </label>
+                  </div>
+                )}
+
+                {form.deliveryAddress ? (
+                  <p className="text-xs text-muted">
+                    Delivering to: {form.deliveryAddress}
+                    {form.dropoffLat != null && form.dropoffLng != null
+                      ? ` · pin ${formatCoordinate(form.dropoffLat)}, ${formatCoordinate(form.dropoffLng)}`
+                      : ''}
+                  </p>
+                ) : (
+                  <p className="text-xs text-amber-800">
+                    Choose a saved address or enter a different Parañaque
+                    address.
+                  </p>
+                )}
               </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="dropoffLandmark">
-                  Landmark{apiMode ? ' *' : ''}
-                </Label>
-                <Input
-                  id="dropoffLandmark"
-                  value={form.dropoffLandmark}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, dropoffLandmark: e.target.value }))
-                  }
-                  placeholder="e.g. Beside the blue gate, near the chapel"
-                  required={apiMode}
-                />
-              </div>
-              <MapPinPicker
-                {...mapPinFromText(latText, lngText, DEFAULT_DROPOFF_PIN)}
-                initialSearch={pickedPlace ?? profile.dropoffPlace}
-                onChange={({ lat, lng }) => {
-                  setLatText(formatCoordinate(lat))
-                  setLngText(formatCoordinate(lng))
-                  setForm((f) => ({
-                    ...f,
-                    dropoffLat: lat,
-                    dropoffLng: lng,
-                  }))
-                }}
-                onPlaceSelected={({ address, lat, lng }) => {
-                  setPickedPlace(address)
-                  setLatText(formatCoordinate(lat))
-                  setLngText(formatCoordinate(lng))
-                  setForm((f) => ({
-                    ...f,
-                    deliveryAddress: f.deliveryAddress.trim()
-                      ? f.deliveryAddress
-                      : address,
-                    dropoffLat: lat,
-                    dropoffLng: lng,
-                  }))
-                }}
-              />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="dropoffLat">
-                    Latitude{apiMode ? ' *' : ''}
-                  </Label>
-                  <Input
-                    id="dropoffLat"
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min={-90}
-                    max={90}
-                    value={latText}
-                    onChange={(e) => setLatText(e.target.value)}
-                    placeholder="14.4793"
-                    required={apiMode}
-                  />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="dropoffLng">
-                    Longitude{apiMode ? ' *' : ''}
-                  </Label>
-                  <Input
-                    id="dropoffLng"
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min={-180}
-                    max={180}
-                    value={lngText}
-                    onChange={(e) => setLngText(e.target.value)}
-                    placeholder="121.0198"
-                    required={apiMode}
-                  />
-                </div>
-              </div>
+
               <div className="grid gap-1.5">
                 <Label htmlFor="notes">Notes (optional)</Label>
                 <Textarea
@@ -581,8 +654,8 @@ export default function CheckoutPage() {
                     className="font-bold underline underline-offset-2"
                   >
                     Set your address in My Profile
-                  </Link>{' '}
-                  or pin your location on the map on this page.
+                  </Link>
+                  .
                 </Notice>
               ) : null}
               {overWeightLimit ? (

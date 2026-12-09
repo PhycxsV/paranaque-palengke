@@ -88,6 +88,11 @@ export async function checkoutOrders(input: {
       dropoffLng,
       dropoffLandmark: input.customer.dropoffLandmark.trim(),
       notes: input.customer.notes?.trim() || undefined,
+      ...(input.customer.city ? { city: input.customer.city } : {}),
+      ...(input.customer.barangay ? { barangay: input.customer.barangay } : {}),
+      ...(input.customer.addressLine
+        ? { addressLine: input.customer.addressLine }
+        : {}),
       items: input.items,
       vendorDistances: input.vendorDistances,
     },
