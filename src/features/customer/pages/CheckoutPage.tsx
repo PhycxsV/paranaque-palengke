@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { CheckoutSteps } from '@/components/shared/CheckoutSteps'
-import { PaymentQrCard } from '@/components/shared/PaymentQrCard'
 import { Notice } from '@/components/shared/Notice'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { ProductImage } from '@/components/shared/ProductImage'
@@ -614,15 +613,8 @@ export default function CheckoutPage() {
                     })}
                   </div>
                   <div className="mt-2 flex justify-between rounded-xl bg-primary-50/60 p-4 text-sm font-bold text-primary-deep">
-                    <span>Amount to pay (QR)</span>
+                    <span>Vendor subtotal</span>
                     <span>{formatPeso(vendorSubtotal)}</span>
-                  </div>
-                  <div className="mt-5">
-                    <PaymentQrCard
-                      label={vendor?.qrLabel ?? 'Payment QR'}
-                      amountLabel={formatPeso(vendorSubtotal)}
-                      imageUrl={vendor?.paymentQrUrl}
-                    />
                   </div>
                 </SectionCard>
               )
@@ -721,9 +713,10 @@ export default function CheckoutPage() {
             </div>
           </div>
           <Notice tone="info" title="QRPH for items · cash for delivery">
-            Pay each vendor via QR for the items you bought. The delivery fee is
-            paid in cash to the rider when your goods arrive — it is not added to
-            the QR amount. All vendor orders share one booking group for Keri.
+            After you place the order, you&apos;ll get each vendor&apos;s QR to
+            pay for items. The delivery fee is cash to the rider on arrival — not
+            added to the QR amount. All vendor orders share one booking group for
+            Keri.
           </Notice>
           <p className="flex items-center justify-center gap-1.5 text-xs text-muted">
             <CreditCard className="h-3.5 w-3.5" />
